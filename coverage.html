@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>sfcache: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/n-r-w/sfcache/sfcache.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package sfcache
+
+import (
+        "context"
+        "sync"
+        "time"
+
+        "github.com/hashicorp/golang-lru/v2/expirable"
+        "github.com/n-r-w/singleflight/v2"
+)
+
+// Group singleflight group with LRU cache
+type Group[K comparable, V any] struct {
+        muClear sync.RWMutex
+
+        cache   *expirable.LRU[K, V]
+        size    int
+        ttl     time.Duration
+        onEvict expirable.EvictCallback[K, V]
+
+        sfgroup singleflight.Group[K, V]
+}
+
+// New creates a new singleflight Group with the specified LRU cache size and TTL.
+// Size parameter set to 0 makes cache of unlimited size, e.g. turns LRU mechanism off.
+// Providing 0 TTL turns expiring off.
+func New[K comparable, V any](size int, onEvict expirable.EvictCallback[K, V], ttl time.Duration) *Group[K, V] <span class="cov8" title="1">{
+        return &amp;Group[K, V]{
+                size:    size,
+                ttl:     ttl,
+                onEvict: onEvict,
+                cache:   expirable.NewLRU[K, V](size, onEvict, ttl),
+        }
+}</span>
+
+// Do executes and returns the results of the given function, making sure that
+// only one execution is in-flight for a given key at a time. If a duplicate
+// comes in, the duplicate caller waits for the original to complete and
+// receives the same results.
+//
+// The context passed to the fn function is a context that preserves all values
+// from the passed context but is cancelled by the singleflight only when all
+// awaiting caller's contexts are cancelled (no caller is awaiting the result).
+// If there are multiple callers, context passed to one caller does not affect
+// the execution and returned values of others except if the function result is
+// dependent on the context values.
+//
+// If useCache is false, it will work as a simple singleflight.
+//
+// The return value shared indicates whether v was given to multiple callers.
+func (g *Group[K, V]) Do(ctx context.Context,
+        key K,
+        useCache bool,
+        fn func(ctx context.Context) (V, error),
+) (val V, shared bool, err error) <span class="cov8" title="1">{
+        g.muClear.RLock()
+        defer g.muClear.RUnlock()
+
+        if useCache </span><span class="cov8" title="1">{
+                if v, ok := g.cache.Get(key); ok </span><span class="cov8" title="1">{
+                        return v, true, nil
+                }</span>
+        }
+
+        <span class="cov8" title="1">val, shared, err = g.sfgroup.Do(ctx, key, func(ctxFunc context.Context) (V, error) </span><span class="cov8" title="1">{
+                v, err1 := fn(ctxFunc)
+                if err1 != nil </span><span class="cov8" title="1">{
+                        var zeroV V
+                        return zeroV, err1
+                }</span>
+
+                <span class="cov8" title="1">return v, nil</span>
+        })
+
+        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
+                return val, shared, err
+        }</span>
+
+        <span class="cov8" title="1">if useCache </span><span class="cov8" title="1">{
+                _ = g.cache.Add(key, val)
+        }</span>
+
+        <span class="cov8" title="1">return val, shared, err</span>
+}
+
+// Clear clears the cache
+func (g *Group[K, V]) Clear() <span class="cov8" title="1">{
+        g.muClear.Lock()
+        defer g.muClear.Unlock()
+
+        g.cache = expirable.NewLRU[K, V](g.size, g.onEvict, g.ttl)
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
